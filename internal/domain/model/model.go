@@ -60,6 +60,9 @@ type UpstreamRequest struct {
 	Scope      string
 	Want       DimSet
 	Reqid      string
+	// BypassAllowlist 为 true 时寻源层跳过全局上游白名单收窄（供「解除白名单限制」
+	// 的客户整体放行）。仅在白名单开启且该客户豁免时由编排层置位。
+	BypassAllowlist bool
 }
 
 // Scope 取值（swfp 调用范围）。

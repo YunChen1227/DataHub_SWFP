@@ -227,7 +227,7 @@ func (s *Sourcer) traverse(ctx context.Context, req *model.UpstreamRequest, tr *
 			continue
 		}
 		want := tr.got.Missing(need).Intersect(src.Provides)
-		if narrowed, skip := s.narrowByGlobal(req.CreditCode, src, want); skip != "" {
+		if narrowed, skip := s.narrowByGlobal(req, src, want); skip != "" {
 			tr.reason[src.Name] = skip
 			continue
 		} else {
@@ -252,7 +252,7 @@ func (s *Sourcer) traverseGated(ctx context.Context, req *model.UpstreamRequest,
 			tr.reason[src.Name] = fmt.Sprintf("请求维度不在白名单允许范围内（允许=%s），不允许调用", allowed.String())
 			continue
 		}
-		if narrowed, skip := s.narrowByGlobal(req.CreditCode, src, need); skip != "" {
+		if narrowed, skip := s.narrowByGlobal(req, src, need); skip != "" {
 			tr.reason[src.Name] = skip
 			continue
 		} else {
@@ -268,11 +268,12 @@ func (s *Sourcer) traverseGated(ctx context.Context, req *model.UpstreamRequest,
 
 // narrowByGlobal 在全局白名单开启时按 (税号, Provider) 收窄 want。
 // 返回 (收窄后的 want, 跳过原因)；跳过原因为空表示可以调用。
-func (s *Sourcer) narrowByGlobal(creditCode string, src Source, want model.DimSet) (model.DimSet, string) {
-	if s.globalAllow == nil || !s.globalAllow.Enabled() {
+// req.BypassAllowlist（「解除白名单限制」客户）时整体放行，不收窄。
+func (s *Sourcer) narrowByGlobal(req *model.UpstreamRequest, src Source, want model.DimSet) (model.DimSet, string) {
+	if s.globalAllow == nil || !s.globalAllow.Enabled() || req.BypassAllowlist {
 		return want, ""
 	}
-	allowed := s.globalAllow.Allowed(creditCode, src.Provider, time.Now())
+	allowed := s.globalAllow.Allowed(req.CreditCode, src.Provider, time.Now())
 	got := want.Intersect(allowed)
 	if allowed.Empty() {
 		return model.DimSet{}, "全局上游白名单未授权该源，不允许调用"

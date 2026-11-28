@@ -699,6 +699,37 @@ func TestSourcerGlobalAllowNarrowsProviders(t *testing.T) {
 	}
 }
 
+// TestSourcerGlobalAllowBypassForExemptCustomer 锁定「解除白名单限制」客户：白名单
+// 开启且该税号不在名单内（Allowed 全空），BypassAllowlist=true 时寻源层不收窄，源照常
+// 被调用——否则会把所有源跳过，落「寻源无可用数据源」。
+func TestSourcerGlobalAllowBypassForExemptCustomer(t *testing.T) {
+	var entHits, ctaxHits int
+	s, err := NewSourcer([]Source{
+		{Name: "ent_invoice", Provider: ProviderEntCredit, Provides: invoiceDim, Priority: 1,
+			Calls: []Call{{Label: "invoice2", Dims: invoiceDim, Port: okPort(&entHits)}}},
+		{Name: "ctax", Provider: ProviderCTax, Provides: bothDim, Priority: 1,
+			Calls: []Call{{Label: "ctax", Dims: bothDim, Port: okPort(&ctaxHits)}}},
+	}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 名单对所有 provider 都返回空集：非豁免时任何源都调不了。
+	s.WithGlobalAllow(&stubGlobalAllow{on: true, dims: map[string]model.DimSet{}})
+	res, err := s.Query(context.Background(), &model.UpstreamRequest{
+		CreditCode: "91110108551385082Q", Reqid: "ga3", Want: invoiceDim,
+		BypassAllowlist: true,
+	})
+	if err != nil {
+		t.Fatalf("豁免客户不应因白名单落空而失败: %v", err)
+	}
+	if entHits == 0 && ctaxHits == 0 {
+		t.Fatalf("豁免客户应照常调源: ent=%d ctax=%d", entHits, ctaxHits)
+	}
+	if !res.Got.Invoice {
+		t.Fatalf("应查得发票, got=%s", res.Got)
+	}
+}
+
 func TestSourcerGlobalAllowOffDoesNotRestrict(t *testing.T) {
 	var ctaxHits int
 	s, err := NewSourcer([]Source{

@@ -147,8 +147,12 @@ func (o *QueryOrchestrator) Handle(ctx context.Context, signed *model.SignedRequ
 	}
 	// 全局上游白名单：开启时税号必须在名单内，且维度并集覆盖 Want，否则硬拒绝。
 	// 「解除白名单限制」的客户整体放行——仅在白名单模式开启时才读该字段，非白名单
-	// 模式下 Check 本就恒放行，不消费该开关。
-	if o.allowGate.Enabled() && lic.AllowlistExempt {
+	// 模式下 Check 本就恒放行，不消费该开关。豁免要同时传到寻源层（BypassAllowlist），
+	// 否则寻源器会按 (税号, provider) 再收窄一次，把非名单税号的所有源跳过，最终
+	// 落「寻源无可用数据源」。
+	exempt := o.allowGate.Enabled() && lic.AllowlistExempt
+	upReq.BypassAllowlist = exempt
+	if exempt {
 		log.Info("upstream allowlist exempt customer, bypass tax-code check")
 	} else if err := o.allowGate.Check(upReq.CreditCode, upReq.Want); err != nil {
 		ae := errs.AsAppError(err)
