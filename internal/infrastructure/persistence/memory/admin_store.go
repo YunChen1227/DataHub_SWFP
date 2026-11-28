@@ -85,13 +85,14 @@ func (s *Store) CreateUser(_ context.Context, d *model.UserDetail, secret string
 	}
 	s.licenses[d.LicenseID] = &licenseRec{
 		view: model.LicenseView{
-			LicenseID:    d.LicenseID,
-			AppKey:       d.AppKey,
-			ClientUUID:   d.ClientUUID,
-			Status:       d.Status,
-			Rates:        d.Rates,
-			AllowInvoice: d.AllowInvoice,
-			AllowTax:     d.AllowTax,
+			LicenseID:       d.LicenseID,
+			AppKey:          d.AppKey,
+			ClientUUID:      d.ClientUUID,
+			Status:          d.Status,
+			Rates:           d.Rates,
+			AllowInvoice:    d.AllowInvoice,
+			AllowTax:        d.AllowTax,
+			AllowlistExempt: d.AllowlistExempt,
 		},
 		name:            d.Name,
 		mobile:          d.Mobile,
@@ -132,6 +133,16 @@ func (s *Store) SetDimSwitch(_ context.Context, licenseID string, invoice, tax b
 	if rec := s.licenses[licenseID]; rec != nil {
 		rec.view.AllowInvoice = invoice
 		rec.view.AllowTax = tax
+	}
+	return nil
+}
+
+// SetAllowlistExempt 更新该客户的「解除白名单限制」开关。
+func (s *Store) SetAllowlistExempt(_ context.Context, licenseID string, exempt bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if rec := s.licenses[licenseID]; rec != nil {
+		rec.view.AllowlistExempt = exempt
 	}
 	return nil
 }
@@ -184,6 +195,7 @@ func (s *Store) userDetailLocked(licenseID, route string) *model.UserDetail {
 		Rates:           rec.view.Rates,
 		AllowInvoice:    rec.view.AllowInvoice,
 		AllowTax:        rec.view.AllowTax,
+		AllowlistExempt: rec.view.AllowlistExempt,
 		SecretCreatedAt: rec.secretCreatedAt,
 		ValidTo:         rec.validTo,
 		CreatedAt:       rec.createdAt,

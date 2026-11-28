@@ -45,6 +45,10 @@ export default function Users() {
   const [secret, setSecret] = useState(null)
   const [editing, setEditing] = useState(null)
   const [query, setQuery] = useState('')
+  // 白名单模式开关：仅在开启时读取/展示「解除白名单限制」列与过滤器。
+  const [allowlistEnabled, setAllowlistEnabled] = useState(false)
+  // 过滤：all 全部 / exempt 已解除限制 / restricted 受限制。
+  const [exemptFilter, setExemptFilter] = useState('all')
 
   const load = async (q) => {
     setErr('')
@@ -58,7 +62,37 @@ export default function Users() {
 
   useEffect(() => {
     load('')
+    // 读取全局上游白名单开关，决定是否展示「解除白名单限制」相关 UI。
+    api
+      .getUpstreamAllowlist()
+      .then((v) => setAllowlistEnabled(!!(v && v.enabled)))
+      .catch(() => setAllowlistEnabled(false))
   }, [])
+
+  // toggleExempt 即时保存某客户的「解除白名单限制」开关（勾选 = 解除，取消 = 受限）。
+  const toggleExempt = async (u, checked) => {
+    setErr('')
+    // 乐观更新，失败再回滚并提示。
+    setUsers((prev) =>
+      prev.map((x) => (x.licenseId === u.licenseId ? { ...x, allowlistExempt: checked } : x))
+    )
+    try {
+      await api.updateUser(u.licenseId, { allowlistExempt: checked })
+    } catch (e) {
+      setErr(e.message)
+      setUsers((prev) =>
+        prev.map((x) => (x.licenseId === u.licenseId ? { ...x, allowlistExempt: !checked } : x))
+      )
+    }
+  }
+
+  // visibleUsers 应用白名单过滤（非白名单模式下不过滤，也不读该字段）。
+  const visibleUsers =
+    !allowlistEnabled || exemptFilter === 'all'
+      ? users
+      : users.filter((u) =>
+          exemptFilter === 'exempt' ? !!u.allowlistExempt : !u.allowlistExempt
+        )
 
   const search = (e) => {
     e.preventDefault()
@@ -150,12 +184,22 @@ export default function Users() {
       {err && <div className="error">{err}</div>}
 
       <div className="card">
-        <h2>SWFP 用户列表（{users.length}）</h2>
+        <h2>SWFP 用户列表（{visibleUsers.length}）</h2>
         <form className="toolbar" onSubmit={search}>
           <div>
             <label>检索（uuid / 名称 / 手机号）</label>
             <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="输入关键字" />
           </div>
+          {allowlistEnabled && (
+            <div>
+              <label>白名单过滤</label>
+              <select value={exemptFilter} onChange={(e) => setExemptFilter(e.target.value)}>
+                <option value="all">全部用户</option>
+                <option value="exempt">已解除白名单限制</option>
+                <option value="restricted">受白名单限制</option>
+              </select>
+            </div>
+          )}
           <div>
             <button className="btn" type="submit">查询</button>
           </div>
@@ -168,19 +212,30 @@ export default function Users() {
             <thead>
               <tr>
                 <th>uuid</th><th>名称</th><th>手机号</th><th>状态</th><th>开通接口</th>
+                {allowlistEnabled && <th>解除白名单限制</th>}
                 <th>调用次数</th><th>成功查得数</th>
                 <th>发票+税务(元)</th><th>单发票(元)</th><th>单税务(元)</th>
                 <th>密钥创建时间</th><th>过期日期</th><th>创建时间</th><th>操作</th>
               </tr>
             </thead>
             <tbody>
-              {users.map((u) => (
+              {visibleUsers.map((u) => (
                 <tr key={u.licenseId}>
                   <td><code>{u.appKey}</code></td>
                   <td>{u.name || '-'}</td>
                   <td>{maskMobile(u.mobile)}</td>
                   <td><span className={'badge ' + u.status}>{u.status}</span></td>
                   <td>{dimLabel(u)}</td>
+                  {allowlistEnabled && (
+                    <td style={{ textAlign: 'center' }}>
+                      <input
+                        type="checkbox"
+                        checked={!!u.allowlistExempt}
+                        onChange={(e) => toggleExempt(u, e.target.checked)}
+                        title="勾选即解除该客户的白名单限制；取消则照常受限制"
+                      />
+                    </td>
+                  )}
                   <td><strong>{u.totalCalls}</strong></td>
                   <td><strong>{u.serviceUsed}</strong></td>
                   <td>{yuan(u.rates?.bothFen)}</td>
@@ -209,8 +264,8 @@ export default function Users() {
                   </td>
                 </tr>
               ))}
-              {users.length === 0 && (
-                <tr><td colSpan="14" className="muted">暂无用户</td></tr>
+              {visibleUsers.length === 0 && (
+                <tr><td colSpan={allowlistEnabled ? 15 : 14} className="muted">暂无用户</td></tr>
               )}
             </tbody>
           </table>

@@ -153,17 +153,20 @@ func (s *Server) adminUpdateUser(w http.ResponseWriter, r *http.Request) {
 		// allowInvoice / allowTax 缺省(null) = 不改该接口开关；两项都开 = 开通票税。
 		AllowInvoice *bool `json:"allowInvoice"`
 		AllowTax     *bool `json:"allowTax"`
+		// allowlistExempt 缺省(null) = 不改「解除白名单限制」开关。
+		AllowlistExempt *bool `json:"allowlistExempt"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		writeAdminError(w, http.StatusBadRequest, "请求体解析失败")
 		return
 	}
 	u, err := svc.UpdateUser(r.Context(), r.PathValue("id"), admin.UpdateUserInput{
-		Status:       in.Status,
-		Mobile:       in.Mobile,
-		Rates:        in.Rates,
-		AllowInvoice: in.AllowInvoice,
-		AllowTax:     in.AllowTax,
+		Status:          in.Status,
+		Mobile:          in.Mobile,
+		Rates:           in.Rates,
+		AllowInvoice:    in.AllowInvoice,
+		AllowTax:        in.AllowTax,
+		AllowlistExempt: in.AllowlistExempt,
 	})
 	if err != nil {
 		writeAdminError(w, http.StatusBadRequest, err.Error())

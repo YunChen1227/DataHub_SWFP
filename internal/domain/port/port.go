@@ -147,6 +147,8 @@ type UserAdminRepository interface {
 	SetRates(ctx context.Context, licenseID string, rates model.FeeRates) error
 	// SetDimSwitch 更新该客户的发票 / 税务接口开关（两项都开 = 开通票税）。
 	SetDimSwitch(ctx context.Context, licenseID string, invoice, tax bool) error
+	// SetAllowlistExempt 更新该客户的「解除白名单限制」开关（仅白名单模式生效）。
+	SetAllowlistExempt(ctx context.Context, licenseID string, exempt bool) error
 	DeleteUser(ctx context.Context, licenseID string) error
 	RotateSecret(ctx context.Context, licenseID, secret string) error
 }

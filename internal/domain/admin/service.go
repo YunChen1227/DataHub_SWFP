@@ -222,6 +222,8 @@ type UpdateUserInput struct {
 	Rates        *model.FeeRates
 	AllowInvoice *bool
 	AllowTax     *bool
+	// AllowlistExempt 为 nil 时不改「解除白名单限制」开关。
+	AllowlistExempt *bool
 }
 
 func (s *Service) UpdateUser(ctx context.Context, licenseID string, in UpdateUserInput) (*model.UserDetail, error) {
@@ -257,6 +259,11 @@ func (s *Service) UpdateUser(ctx context.Context, licenseID string, in UpdateUse
 			tax = *in.AllowTax
 		}
 		if err := s.users.SetDimSwitch(ctx, licenseID, invoice, tax); err != nil {
+			return nil, err
+		}
+	}
+	if in.AllowlistExempt != nil {
+		if err := s.users.SetAllowlistExempt(ctx, licenseID, *in.AllowlistExempt); err != nil {
 			return nil, err
 		}
 	}

@@ -37,6 +37,9 @@ type LicenseView struct {
 	// AllowInvoice / AllowTax 是该客户已开通的接口维度；票税 = 两项都开。
 	AllowInvoice bool
 	AllowTax     bool
+	// AllowlistExempt 是「解除白名单限制」开关：仅在全局上游白名单开启时生效，
+	// 为 true 时该客户整体绕过上游白名单税号校验（照常受接口维度开关约束）。
+	AllowlistExempt bool
 }
 
 // Active reports whether the license may call the service.
