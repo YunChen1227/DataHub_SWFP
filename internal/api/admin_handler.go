@@ -155,6 +155,8 @@ func (s *Server) adminUpdateUser(w http.ResponseWriter, r *http.Request) {
 		AllowTax     *bool `json:"allowTax"`
 		// allowlistExempt 缺省(null) = 不改「解除白名单限制」开关。
 		AllowlistExempt *bool `json:"allowlistExempt"`
+		// syPrivileged 缺省(null) = 不改「税友特权」开关。
+		SyPrivileged *bool `json:"syPrivileged"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&in); err != nil {
 		writeAdminError(w, http.StatusBadRequest, "请求体解析失败")
@@ -167,6 +169,7 @@ func (s *Server) adminUpdateUser(w http.ResponseWriter, r *http.Request) {
 		AllowInvoice:    in.AllowInvoice,
 		AllowTax:        in.AllowTax,
 		AllowlistExempt: in.AllowlistExempt,
+		SyPrivileged:    in.SyPrivileged,
 	})
 	if err != nil {
 		writeAdminError(w, http.StatusBadRequest, err.Error())

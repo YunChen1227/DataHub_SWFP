@@ -93,6 +93,7 @@ func (s *Store) CreateUser(_ context.Context, d *model.UserDetail, secret string
 			AllowInvoice:    d.AllowInvoice,
 			AllowTax:        d.AllowTax,
 			AllowlistExempt: d.AllowlistExempt,
+			SyPrivileged:    d.SyPrivileged,
 		},
 		name:            d.Name,
 		mobile:          d.Mobile,
@@ -147,6 +148,16 @@ func (s *Store) SetAllowlistExempt(_ context.Context, licenseID string, exempt b
 	return nil
 }
 
+// SetSyPrivileged 更新该客户的「税友特权」开关。
+func (s *Store) SetSyPrivileged(_ context.Context, licenseID string, privileged bool) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if rec := s.licenses[licenseID]; rec != nil {
+		rec.view.SyPrivileged = privileged
+	}
+	return nil
+}
+
 func (s *Store) DeleteUser(_ context.Context, licenseID string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -196,6 +207,7 @@ func (s *Store) userDetailLocked(licenseID, route string) *model.UserDetail {
 		AllowInvoice:    rec.view.AllowInvoice,
 		AllowTax:        rec.view.AllowTax,
 		AllowlistExempt: rec.view.AllowlistExempt,
+		SyPrivileged:    rec.view.SyPrivileged,
 		SecretCreatedAt: rec.secretCreatedAt,
 		ValidTo:         rec.validTo,
 		CreatedAt:       rec.createdAt,

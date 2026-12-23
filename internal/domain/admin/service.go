@@ -224,6 +224,8 @@ type UpdateUserInput struct {
 	AllowTax     *bool
 	// AllowlistExempt 为 nil 时不改「解除白名单限制」开关。
 	AllowlistExempt *bool
+	// SyPrivileged 为 nil 时不改「税友特权」开关。
+	SyPrivileged *bool
 }
 
 func (s *Service) UpdateUser(ctx context.Context, licenseID string, in UpdateUserInput) (*model.UserDetail, error) {
@@ -264,6 +266,11 @@ func (s *Service) UpdateUser(ctx context.Context, licenseID string, in UpdateUse
 	}
 	if in.AllowlistExempt != nil {
 		if err := s.users.SetAllowlistExempt(ctx, licenseID, *in.AllowlistExempt); err != nil {
+			return nil, err
+		}
+	}
+	if in.SyPrivileged != nil {
+		if err := s.users.SetSyPrivileged(ctx, licenseID, *in.SyPrivileged); err != nil {
 			return nil, err
 		}
 	}

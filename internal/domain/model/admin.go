@@ -28,6 +28,7 @@ type UserDetail struct {
 	AllowInvoice    bool      `json:"allowInvoice"`    // 已开通发票接口
 	AllowTax        bool      `json:"allowTax"`        // 已开通税务接口；两项都开 = 开通票税
 	AllowlistExempt bool      `json:"allowlistExempt"` // 解除白名单限制（仅白名单模式生效）
+	SyPrivileged    bool      `json:"syPrivileged"`    // 税友特权：先调 sy，不受 sy CSV 约束
 	SecretCreatedAt time.Time `json:"secretCreatedAt"` // 当前密钥创建/轮换时间
 	ValidTo         time.Time `json:"validTo"`         // 授权过期日期
 	CreatedAt       time.Time `json:"createdAt"`

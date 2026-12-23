@@ -149,6 +149,8 @@ type UserAdminRepository interface {
 	SetDimSwitch(ctx context.Context, licenseID string, invoice, tax bool) error
 	// SetAllowlistExempt 更新该客户的「解除白名单限制」开关（仅白名单模式生效）。
 	SetAllowlistExempt(ctx context.Context, licenseID string, exempt bool) error
+	// SetSyPrivileged 更新该客户的「税友特权」开关。
+	SetSyPrivileged(ctx context.Context, licenseID string, privileged bool) error
 	DeleteUser(ctx context.Context, licenseID string) error
 	RotateSecret(ctx context.Context, licenseID, secret string) error
 }

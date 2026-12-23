@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"sync"
 	"testing"
 
 	"github.com/datahub/relay/internal/common/errs"
@@ -100,5 +101,84 @@ func TestHandleAllowlistExemptCustomer(t *testing.T) {
 	}
 	if n := up.calls.Load(); n != 1 {
 		t.Fatalf("豁免放行应调上游 1 次, hits=%d", n)
+	}
+}
+
+// reqRecordingUpstream 记下最近一次收到的上游请求。
+type reqRecordingUpstream struct {
+	mu    sync.Mutex
+	calls int
+	last  model.UpstreamRequest
+}
+
+func (u *reqRecordingUpstream) Query(_ context.Context, req *model.UpstreamRequest) (*model.UpstreamResult, error) {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.calls++
+	u.last = *req
+	return &model.UpstreamResult{Code: "001", Msg: "成功", Reqid: req.Reqid, Got: req.Want}, nil
+}
+
+func (u *reqRecordingUpstream) Requery(context.Context, string) (*model.RequeryResult, error) {
+	return nil, nil
+}
+
+// TestHandleSyPrivilegedDecisionTable 锁定「税友特权」生效条件：
+// 特权 且（白名单关闭 或 客户已解除白名单限制）。白名单开启而未解除时完全按白名单规则走。
+func TestHandleSyPrivilegedDecisionTable(t *testing.T) {
+	const listed, unlisted = "91110108551385082Q", "913101165647980623"
+	cases := []struct {
+		name           string
+		gateOn         bool
+		exempt, syPriv bool
+		code           string
+		wantRejected   bool
+		wantPrivileged bool
+	}{
+		{"白名单关闭_特权", false, false, true, unlisted, false, true},
+		{"白名单关闭_无特权", false, false, false, unlisted, false, false},
+		{"白名单开启_未解除_特权_名单内", true, false, true, listed, false, false},
+		{"白名单开启_未解除_特权_名单外", true, false, true, unlisted, true, false},
+		{"白名单开启_已解除_特权", true, true, true, unlisted, false, true},
+		{"白名单开启_已解除_无特权", true, true, false, unlisted, false, false},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			store := memory.New()
+			store.SeedLicense(&model.LicenseView{
+				LicenseID: "LIC-SY", AppKey: "ak-sy", ClientUUID: "u-sy", Status: "ACTIVE",
+				AllowInvoice: true, AllowTax: true, AllowlistExempt: tc.exempt, SyPrivileged: tc.syPriv,
+			}, "sec-sy", "税友特权测试", "13800000003")
+			up := &reqRecordingUpstream{}
+			gate := allowlist.New(nil)
+			if err := gate.LoadEntries([]*model.UpstreamAllowEntry{
+				{CreditCode: listed, Provider: "sy", Invoice: true, Tax: true},
+			}); err != nil {
+				t.Fatal(err)
+			}
+			_ = gate.SetEnabled(context.Background(), tc.gateOn)
+
+			orch := NewQueryOrchestrator("swfp",
+				auth.New(store, secret.NewStore(store), auth.Md5Verifier{}),
+				quota.New(store, store), billing.New(billing.DefaultTable()), up, store, nil).
+				WithUpstreamAllowGate(gate)
+
+			params := map[string]string{"creditCode": tc.code, "dataType": "tax"}
+			signed := &model.SignedRequest{AppKey: "ak-sy", Sign: auth.Sign(params, "sec-sy"), BodyParams: params}
+			resp := orch.Handle(context.Background(), signed, &model.QueryCommand{CreditCode: tc.code, DataType: "tax"})
+
+			if tc.wantRejected {
+				if resp.Head.ErrorCode != errs.ErrorCode(errs.BusiServiceNotOpen) || up.calls != 0 {
+					t.Fatalf("应按白名单拒绝且不调上游, head=%+v calls=%d", resp.Head, up.calls)
+				}
+				return
+			}
+			if resp.Head.ErrorCode != "0" || up.calls != 1 {
+				t.Fatalf("应放行并调上游 1 次, head=%+v calls=%d", resp.Head, up.calls)
+			}
+			if up.last.SyPrivileged != tc.wantPrivileged {
+				t.Fatalf("SyPrivileged=%v, want %v", up.last.SyPrivileged, tc.wantPrivileged)
+			}
+		})
 	}
 }

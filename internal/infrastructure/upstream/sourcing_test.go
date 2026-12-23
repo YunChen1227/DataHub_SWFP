@@ -749,3 +749,82 @@ func TestSourcerGlobalAllowOffDoesNotRestrict(t *testing.T) {
 		t.Fatalf("关闭时应正常调用, hits=%d", ctaxHits)
 	}
 }
+
+// TestSourcerSyPrivilegedIgnoresSyAllowlist：「税友特权」请求不看 sy 白名单——税号不在名单、
+// 已过截止时间都照样先调 sy，且按完整 want 请求；sy 两项皆得即停。
+func TestSourcerSyPrivilegedIgnoresSyAllowlist(t *testing.T) {
+	var syHits, comboHits int
+	var syWant model.DimSet
+	s, err := NewSourcer([]Source{
+		gatedSrc("sy", allowOf("ON-LIST", taxDim, time.Now().Add(-time.Hour)), &wantPort{
+			res: &model.UpstreamResult{Code: "001", Range: `{}`}, echoGot: true,
+			hits: &syHits, lastWant: &syWant,
+		}),
+		src("combo", bothDim, 1, 400, combinedPort(model.AllDims(), &comboHits)),
+	}, 0)
+	if err != nil {
+		t.Fatalf("NewSourcer: %v", err)
+	}
+	res, err := s.Query(context.Background(), &model.UpstreamRequest{
+		CreditCode: "OFF-LIST", Reqid: "p1", Want: model.AllDims(), SyPrivileged: true,
+	})
+	if err != nil {
+		t.Fatalf("Query: %v", err)
+	}
+	if syHits != 1 || !syWant.Both() {
+		t.Fatalf("特权应按完整 want 先调 sy, hits=%d want=%s", syHits, syWant)
+	}
+	if comboHits != 0 || !res.Got.Both() {
+		t.Fatalf("sy 两项皆得后不应再调综合源, combo=%d got=%s", comboHits, res.Got)
+	}
+}
+
+// TestSourcerSyPrivilegedEmptyFallsBack：特权调 sy 查无，按现有规则回落综合源。
+func TestSourcerSyPrivilegedEmptyFallsBack(t *testing.T) {
+	var syHits, comboHits int
+	s, err := NewSourcer([]Source{
+		gatedSrc("sy", allowOf("ON-LIST", bothDim, syUntil), &wantPort{
+			res: &model.UpstreamResult{Code: "999"}, hits: &syHits, echoGot: true,
+		}),
+		src("combo", bothDim, 1, 400, combinedPort(model.AllDims(), &comboHits)),
+	}, 0)
+	if err != nil {
+		t.Fatalf("NewSourcer: %v", err)
+	}
+	res, err := s.Query(context.Background(), &model.UpstreamRequest{
+		CreditCode: "OFF-LIST", Reqid: "p2", Want: model.AllDims(), SyPrivileged: true,
+	})
+	if err != nil {
+		t.Fatalf("Query: %v", err)
+	}
+	if syHits != 1 || comboHits != 1 || !res.Got.Both() {
+		t.Fatalf("sy 查无应回落: sy=%d combo=%d got=%s", syHits, comboHits, res.Got)
+	}
+}
+
+// TestSourcerSyPrivilegedPartialFillsMissing：特权调 sy 只查得一维，只补另一维，不走综合源。
+func TestSourcerSyPrivilegedPartialFillsMissing(t *testing.T) {
+	var syHits, comboHits, invHits int
+	s, err := NewSourcer([]Source{
+		gatedSrc("sy", allowOf("ON-LIST", bothDim, syUntil), &wantPort{
+			res: &model.UpstreamResult{Code: "001", Range: `{}`, Got: taxDim}, hits: &syHits,
+		}),
+		src("combo", bothDim, 1, 400, combinedPort(model.AllDims(), &comboHits)),
+		src("inv_a", invoiceDim, 2, 300, okPort(&invHits)),
+	}, 0)
+	if err != nil {
+		t.Fatalf("NewSourcer: %v", err)
+	}
+	res, err := s.Query(context.Background(), &model.UpstreamRequest{
+		CreditCode: "OFF-LIST", Reqid: "p3", Want: model.AllDims(), SyPrivileged: true,
+	})
+	if err != nil {
+		t.Fatalf("Query: %v", err)
+	}
+	if syHits != 1 || comboHits != 0 || invHits != 1 {
+		t.Fatalf("应 sy 拿税后只补发票: sy=%d combo=%d inv=%d", syHits, comboHits, invHits)
+	}
+	if !res.Got.Both() {
+		t.Fatalf("补齐后应两项皆得, got %s", res.Got)
+	}
+}

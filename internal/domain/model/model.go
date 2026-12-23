@@ -40,6 +40,9 @@ type LicenseView struct {
 	// AllowlistExempt 是「解除白名单限制」开关：仅在全局上游白名单开启时生效，
 	// 为 true 时该客户整体绕过上游白名单税号校验（照常受接口维度开关约束）。
 	AllowlistExempt bool
+	// SyPrivileged 是「税友特权」开关：先调税友 sy 且不受 sy CSV（名单、截止时间）约束。
+	// 白名单模式开启时须同时 AllowlistExempt 才生效，否则完全按白名单规则走。
+	SyPrivileged bool
 }
 
 // Active reports whether the license may call the service.
@@ -63,6 +66,9 @@ type UpstreamRequest struct {
 	// BypassAllowlist 为 true 时寻源层跳过全局上游白名单收窄（供「解除白名单限制」
 	// 的客户整体放行）。仅在白名单开启且该客户豁免时由编排层置位。
 	BypassAllowlist bool
+	// SyPrivileged 为 true 时寻源层先调税友 sy，不做 sy CSV（名单、截止时间）判断。
+	// 由编排层按「税友特权 且（白名单关闭 或 客户已解除白名单限制）」置位。
+	SyPrivileged bool
 }
 
 // Scope 取值（swfp 调用范围）。

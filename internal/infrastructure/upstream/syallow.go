@@ -145,6 +145,7 @@ func (a *SyAllowlist) Stats() SyAllowlistStats {
 
 // GatedPort 是 sy 真实 port 外的第二道闸：寻源器已按白名单收窄过 Want，这里再校验
 // 一次，Want 为空或超出白名单此刻允许的维度就拒绝，**不发任何网络请求**。
+// 「税友特权」请求（req.SyPrivileged）不看白名单，只拒绝 Want 为空。
 type GatedPort struct {
 	inner port.UpstreamPort
 	allow *SyAllowlist
@@ -160,6 +161,12 @@ func NewGatedPort(inner port.UpstreamPort, allow *SyAllowlist, now func() time.T
 }
 
 func (g *GatedPort) Query(ctx context.Context, req *model.UpstreamRequest) (*model.UpstreamResult, error) {
+	if req.SyPrivileged {
+		if req.Want.Empty() {
+			return nil, fmt.Errorf("sy 特权请求维度为空: creditCode=%s", req.CreditCode)
+		}
+		return g.inner.Query(ctx, req)
+	}
 	allowed := g.allow.Allowed(req.CreditCode, g.now())
 	if req.Want.Empty() || !allowed.Covers(req.Want) {
 		return nil, fmt.Errorf("sy 白名单拒绝: creditCode=%s 请求维度=%s 允许维度=%s",

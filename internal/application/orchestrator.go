@@ -152,6 +152,12 @@ func (o *QueryOrchestrator) Handle(ctx context.Context, signed *model.SignedRequ
 	// 落「寻源无可用数据源」。
 	exempt := o.allowGate.Enabled() && lic.AllowlistExempt
 	upReq.BypassAllowlist = exempt
+	// 「税友特权」与白名单相互独立：白名单关闭时直接生效；白名单开启时须客户已解除
+	// 白名单限制，否则完全按白名单规则走（不在白名单的税号照样被下面的 Check 拒绝）。
+	upReq.SyPrivileged = lic.SyPrivileged && (!o.allowGate.Enabled() || lic.AllowlistExempt)
+	if upReq.SyPrivileged {
+		log.Info("sy privileged customer, call sy first without sy allowlist")
+	}
 	if exempt {
 		log.Info("upstream allowlist exempt customer, bypass tax-code check")
 	} else if err := o.allowGate.Check(upReq.CreditCode, upReq.Want); err != nil {

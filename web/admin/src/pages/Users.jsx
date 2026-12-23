@@ -86,6 +86,22 @@ export default function Users() {
     }
   }
 
+  // toggleSyPrivileged 即时保存某客户的「税友特权」开关（与白名单相互独立）。
+  const toggleSyPrivileged = async (u, checked) => {
+    setErr('')
+    setUsers((prev) =>
+      prev.map((x) => (x.licenseId === u.licenseId ? { ...x, syPrivileged: checked } : x))
+    )
+    try {
+      await api.updateUser(u.licenseId, { syPrivileged: checked })
+    } catch (e) {
+      setErr(e.message)
+      setUsers((prev) =>
+        prev.map((x) => (x.licenseId === u.licenseId ? { ...x, syPrivileged: !checked } : x))
+      )
+    }
+  }
+
   // visibleUsers 应用白名单过滤（非白名单模式下不过滤，也不读该字段）。
   const visibleUsers =
     !allowlistEnabled || exemptFilter === 'all'
@@ -213,6 +229,7 @@ export default function Users() {
               <tr>
                 <th>uuid</th><th>名称</th><th>手机号</th><th>状态</th><th>开通接口</th>
                 {allowlistEnabled && <th>解除白名单限制</th>}
+                <th>税友特权</th>
                 <th>调用次数</th><th>成功查得数</th>
                 <th>发票+税务(元)</th><th>单发票(元)</th><th>单税务(元)</th>
                 <th>密钥创建时间</th><th>过期日期</th><th>创建时间</th><th>操作</th>
@@ -236,6 +253,19 @@ export default function Users() {
                       />
                     </td>
                   )}
+                  <td style={{ textAlign: 'center' }}>
+                    <input
+                      type="checkbox"
+                      checked={!!u.syPrivileged}
+                      onChange={(e) => toggleSyPrivileged(u, e.target.checked)}
+                      title="勾选后该客户先调税友，不受税友白名单（名单、截止时间）限制；税友查无才调下一个源"
+                    />
+                    {allowlistEnabled && u.syPrivileged && !u.allowlistExempt && (
+                      <div className="muted" style={{ fontSize: 12 }}>
+                        白名单模式下需同时解除白名单限制才生效
+                      </div>
+                    )}
+                  </td>
                   <td><strong>{u.totalCalls}</strong></td>
                   <td><strong>{u.serviceUsed}</strong></td>
                   <td>{yuan(u.rates?.bothFen)}</td>
@@ -265,7 +295,7 @@ export default function Users() {
                 </tr>
               ))}
               {visibleUsers.length === 0 && (
-                <tr><td colSpan={allowlistEnabled ? 15 : 14} className="muted">暂无用户</td></tr>
+                <tr><td colSpan={allowlistEnabled ? 16 : 15} className="muted">暂无用户</td></tr>
               )}
             </tbody>
           </table>

@@ -87,13 +87,13 @@ func (s *Store) GetUser(ctx context.Context, licenseID, route string) (*model.Us
 	const q = `SELECT license_id, app_key, COALESCE(name,''), COALESCE(mobile,''), status,
 	             client_uuid, secret_created_at, valid_to, created_at,
 	             COALESCE(rate_both_fen,0), COALESCE(rate_invoice_fen,0), COALESCE(rate_tax_fen,0),
-	             allow_invoice, allow_tax, allowlist_exempt
+	             allow_invoice, allow_tax, allowlist_exempt, sy_privileged
 	             FROM license WHERE license_id=$1`
 	d := &model.UserDetail{}
 	err := s.pool.QueryRow(ctx, q, licenseID).Scan(
 		&d.LicenseID, &d.AppKey, &d.Name, &d.Mobile, &d.Status,
 		&d.ClientUUID, &d.SecretCreatedAt, &d.ValidTo, &d.CreatedAt,
-		&d.Rates.BothFen, &d.Rates.InvoiceFen, &d.Rates.TaxFen, &d.AllowInvoice, &d.AllowTax, &d.AllowlistExempt)
+		&d.Rates.BothFen, &d.Rates.InvoiceFen, &d.Rates.TaxFen, &d.AllowInvoice, &d.AllowTax, &d.AllowlistExempt, &d.SyPrivileged)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -120,11 +120,11 @@ func (s *Store) CreateUser(ctx context.Context, d *model.UserDetail, secret stri
 	const insLicense = `INSERT INTO license
 		(license_id, app_key, app_secret_enc, client_uuid, name, mobile, status,
 		 valid_from, valid_to, secret_created_at,
-		 rate_both_fen, rate_invoice_fen, rate_tax_fen, allow_invoice, allow_tax, allowlist_exempt)
-		VALUES ($1,$2,$3,$4,$5,$6,$7, now(), now() + interval '3650 days', now(), $8,$9,$10,$11,$12,$13)`
+		 rate_both_fen, rate_invoice_fen, rate_tax_fen, allow_invoice, allow_tax, allowlist_exempt, sy_privileged)
+		VALUES ($1,$2,$3,$4,$5,$6,$7, now(), now() + interval '3650 days', now(), $8,$9,$10,$11,$12,$13,$14)`
 	if _, err := tx.Exec(ctx, insLicense,
 		d.LicenseID, d.AppKey, secret, d.ClientUUID, d.Name, d.Mobile, d.Status,
-		d.Rates.BothFen, d.Rates.InvoiceFen, d.Rates.TaxFen, d.AllowInvoice, d.AllowTax, d.AllowlistExempt); err != nil {
+		d.Rates.BothFen, d.Rates.InvoiceFen, d.Rates.TaxFen, d.AllowInvoice, d.AllowTax, d.AllowlistExempt, d.SyPrivileged); err != nil {
 		return err
 	}
 	// 计数行 (license, route, dim) 由首次累加时 UPSERT 按需创建，无需在此预插。
@@ -159,6 +159,14 @@ func (s *Store) SetAllowlistExempt(ctx context.Context, licenseID string, exempt
 	_, err := s.pool.Exec(ctx,
 		`UPDATE license SET allowlist_exempt=$2, updated_at=now() WHERE license_id=$1`,
 		licenseID, exempt)
+	return err
+}
+
+// SetSyPrivileged 更新该客户的「税友特权」开关。
+func (s *Store) SetSyPrivileged(ctx context.Context, licenseID string, privileged bool) error {
+	_, err := s.pool.Exec(ctx,
+		`UPDATE license SET sy_privileged=$2, updated_at=now() WHERE license_id=$1`,
+		licenseID, privileged)
 	return err
 }
 

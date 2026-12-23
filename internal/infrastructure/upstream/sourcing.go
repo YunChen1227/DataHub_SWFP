@@ -239,10 +239,17 @@ func (s *Sourcer) traverse(ctx context.Context, req *model.UpstreamRequest, tr *
 
 // traverseGated 是白名单阶段：每个白名单源只按 want ∩ Allow ∩ Provides（再扣掉已拿到
 // 的维度）请求；交集为空就不调，只记原因。全局白名单开启时再与全局允许维度取交。
+// req.SyPrivileged（「税友特权」客户）时 sy 不看自身白名单（名单、截止时间），按 want 请求。
 func (s *Sourcer) traverseGated(ctx context.Context, req *model.UpstreamRequest, tr *trace, want model.DimSet) {
 	now := time.Now()
 	for _, src := range s.gated {
-		allowed := src.Allow(req.CreditCode, now)
+		var allowed model.DimSet
+		if req.SyPrivileged && src.Provider == ProviderSy {
+			allowed = model.AllDims()
+			slog.Debug("upstream sourcing sy privileged", "reqid", req.Reqid, "source", src.Name)
+		} else {
+			allowed = src.Allow(req.CreditCode, now)
+		}
 		need := tr.got.Missing(want.Intersect(allowed).Intersect(src.Provides))
 		switch {
 		case allowed.Empty():

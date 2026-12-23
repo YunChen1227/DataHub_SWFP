@@ -148,6 +148,30 @@ func TestGatedPortRejectsWithoutCallingInner(t *testing.T) {
 	}
 }
 
+func TestGatedPortPrivilegedBypassesAllowlist(t *testing.T) {
+	a := loadCSV(t, "creditCode,tax,invoice,callTime\n91320115MA1W153W81,1,0,2026-09-22T10:47:00+08:00\n")
+	var hits int
+	g := NewGatedPort(okPort(&hits), a, func() time.Time { return syUntil.Add(time.Hour) })
+
+	// 不在名单、已过截止时间、维度超出：特权照样放行。
+	if _, err := g.Query(context.Background(), &model.UpstreamRequest{
+		CreditCode: "913101165647980623", Want: model.AllDims(), Reqid: "p1", SyPrivileged: true,
+	}); err != nil {
+		t.Fatalf("特权请求应放行: %v", err)
+	}
+	if hits != 1 {
+		t.Fatalf("特权请求应调用一次, hits=%d", hits)
+	}
+
+	// 空 Want 仍拒。
+	_, err := g.Query(context.Background(), &model.UpstreamRequest{
+		CreditCode: "913101165647980623", Reqid: "p2", SyPrivileged: true,
+	})
+	if err == nil || hits != 1 {
+		t.Fatalf("特权空 Want 应拒绝且不调用, err=%v hits=%d", err, hits)
+	}
+}
+
 func TestLoadSyAllowlistProductionFile(t *testing.T) {
 	dir, err := os.Getwd()
 	if err != nil {
