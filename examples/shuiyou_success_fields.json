@@ -1,0 +1,287 @@
+{
+  "api": {
+    "name": "税票数据查询-包年",
+    "vendor": "税友 / 惠众征信",
+    "serviceCode": "servyouTax",
+    "method": "POST",
+    "prodURL": "https://api.huizhongcredit.com/hzservice/sy/tax",
+    "testURL": "https://cloud-test.huizhongcredit.com/hzservice/sy/tax",
+    "doc": "【税票数据查询-包年】接口文档 V1.0（2026-01-01）",
+    "note": "字段名与文档类型以包年文档为准。JSON 类型按文档类型映射：String→string，boolean→boolean，Integer→integer，Double/double→number，array→array，object→object。真实成功信封以联调实测为准：顶层平铺 code/msg/orderNo/data。"
+  },
+  "request": {
+    "headers": {
+      "Content-Type": {"type": "string", "required": true, "example": "application/json; charset=UTF-8"},
+      "X-AppId": {"type": "string", "required": true, "desc": "惠众分配的应用 ID"},
+      "X-Token": {"type": "string", "required": true, "desc": "惠众分配的 Token"}
+    },
+    "body": {
+      "identityId": {"type": "string", "required": true, "desc": "纳税人识别号 / 统一社会信用代码"},
+      "authCode": {"type": "string", "required": true, "desc": "授权编号。生产 gckj，测试 test"},
+      "authTimeBeg": {"type": "string", "required": true, "desc": "授权时间起，yyyy-MM-dd"},
+      "authTimeEnd": {"type": "string", "required": true, "desc": "授权时间止，yyyy-MM-dd"},
+      "type": {"type": "string", "required": false, "desc": "1=仅税务，2=仅发票，3=票+税，默认 3。查发票传 2"}
+    }
+  },
+  "successCondition": {
+    "httpStatus": 200,
+    "code": ["SYS200", "200", "0", "000000"],
+    "data": "非空 object，且 data.success 不为 false"
+  },
+  "successResponse": {
+    "code": {"type": "string", "desc": "返回码。成功常见 SYS200 或 200"},
+    "msg": {"type": "string", "desc": "返回信息"},
+    "orderNo": {"type": "string", "desc": "本次查询订单号。文档旧版未列出，真实服务器会返回"},
+    "data": {
+      "type": "object",
+      "desc": "业务数据，见表1",
+      "fields": {
+        "success": {"type": "boolean", "docType": "boolean", "desc": "数据成功标志"},
+        "nsrsbh": {"type": "string", "docType": "String", "desc": "纳税人识别号"},
+        "djxh": {"type": "string", "docType": "String", "desc": "纳税人识别号"},
+        "xzqhDm": {"type": "string", "docType": "String", "desc": "行政区划代码"},
+        "ssqq": {"type": "string", "docType": "String", "desc": "所属时期起"},
+        "ssqz": {"type": "string", "docType": "String", "desc": "所属时期止"},
+        "qyxxList": {
+          "type": "array",
+          "docType": "array",
+          "desc": "企业基本信息，见表2。发票、税务共用",
+          "items": {
+            "type": "object",
+            "fields": {
+              "nsrsbh": {"type": "string", "docType": "String", "desc": "纳税人识别号"},
+              "djxh": {"type": "string", "docType": "String", "desc": "纳税人登记序号，等于纳税人识别号"},
+              "nsrmc": {"type": "string", "docType": "String", "desc": "纳税人名称"},
+              "dlhyDm": {"type": "string", "docType": "String", "desc": "大类行业代码，对应国标行业代码"},
+              "dlhymc": {"type": "string", "docType": "String", "desc": "大类行业名称"},
+              "scjydz": {"type": "string", "docType": "String", "desc": "生产经营地址"},
+              "nsrztmc": {"type": "string", "docType": "String", "desc": "纳税人状态。实际业务只有正常户"},
+              "zzsnsrlxId": {"type": "string", "docType": "String", "desc": "增值税纳税人类型代码。1=一般纳税人，2=小规模纳税人"},
+              "nsrlx": {"type": "string", "docType": "String", "desc": "增值税纳税人类型中文"},
+              "nsrxydjId": {"type": "string", "docType": "String", "desc": "纳税人信用等级"},
+              "scjyddhhm": {"type": "string", "docType": "String", "desc": "生产经营地电话号码"},
+              "djzclxDm": {"type": "string", "docType": "String", "desc": "登记注册类型代码"},
+              "djzclxmc": {"type": "string", "docType": "String", "desc": "登记注册类型名称"},
+              "minKprq": {"type": "string", "docType": "String", "desc": "最小开票日期 yyyy-MM-dd。按地区可能是近24个月最早或历史最早"},
+              "kprqMinMonth": {"type": "string", "docType": "String", "desc": "实际经营月份数"}
+            }
+          }
+        },
+        "kphzxxList": {
+          "type": "array",
+          "docType": "array",
+          "desc": "开票汇总信息，见表3。发票维度",
+          "items": {
+            "type": "object",
+            "fields": {
+              "djxh": {"type": "string", "docType": "String", "desc": "纳税人登记序号，等于纳税人识别号"},
+              "kpqj": {"type": "string", "docType": "String", "desc": "开票期间 yyyy-MM-dd，月底"},
+              "kpyf": {"type": "string", "docType": "String", "desc": "开票月份 yyyyMM"},
+              "dykptsLp": {"type": "integer", "docType": "Integer", "desc": "当月开票天数（蓝票）"},
+              "dykptsQb": {"type": "integer", "docType": "Integer", "desc": "当月开票天数（全部）"},
+              "lxwjyts": {"type": "integer", "docType": "Integer", "desc": "当月连续无交易记录天数：当月最晚开票日期 zjkpsj 至月底天数"},
+              "kpje": {"type": "number", "docType": "Double", "desc": "开票金额，含税，所有票（红+蓝），不剔除废票"},
+              "kpsl": {"type": "integer", "docType": "Integer", "desc": "开票数量，所有票（红+蓝），不剔除废票"},
+              "fpje": {"type": "number", "docType": "Double", "desc": "废票金额，含税"},
+              "fpsl": {"type": "integer", "docType": "Integer", "desc": "废票数量"},
+              "hpje": {"type": "number", "docType": "Double", "desc": "红票金额，含税"},
+              "hpsl": {"type": "integer", "docType": "Integer", "desc": "红票数量"},
+              "yxhpje": {"type": "number", "docType": "Double", "desc": "有效红票金额，含税，剔除作废"},
+              "yxhpsl": {"type": "integer", "docType": "Integer", "desc": "有效红票数量，剔除作废"},
+              "zddzje": {"type": "number", "docType": "Double", "desc": "单张最高开票金额，通用为不含税"},
+              "zjkpsj": {"type": "string", "docType": "String", "desc": "最近一笔开票时间 yyyy-MM-dd，对应该月份"},
+              "wsje": {"type": "number", "docType": "Double", "desc": "开票金额（不含税）"},
+              "hpwsje": {"type": "number", "docType": "Double", "desc": "红票金额（不含税）"},
+              "yxhpwsje": {"type": "number", "docType": "Double", "desc": "有效红票金额（不含税）"},
+              "fpwsje": {"type": "number", "docType": "Double", "desc": "废票金额（不含税）"}
+            }
+          }
+        },
+        "syKphzxxList": {
+          "type": "array",
+          "docType": "array",
+          "desc": "上游开票汇总信息，见表4。发票维度",
+          "items": {
+            "type": "object",
+            "fields": {
+              "djxh": {"type": "string", "docType": "String", "desc": "纳税人登记序号，等于纳税人识别号"},
+              "kpqj": {"type": "string", "docType": "String", "desc": "开票期间 yyyy-MM-dd，月底"},
+              "kpyf": {"type": "string", "docType": "String", "desc": "开票月份 yyyyMM"},
+              "xfCount": {"type": "integer", "docType": "Integer", "desc": "销方数量"},
+              "xfDjxh": {"type": "string", "docType": "String", "desc": "销方登记序号，等于销方纳税人识别号"},
+              "xfhyId": {"type": "string", "docType": "String", "desc": "销方行业代码，对应国标行业代码"},
+              "xfmc": {"type": "string", "docType": "String", "desc": "销方名称"},
+              "zcjeCnt": {"type": "integer", "docType": "Integer", "desc": "开票数量"},
+              "zcjeCntRate": {"type": "number", "docType": "Double", "desc": "开票数量占比"},
+              "zcjeSum": {"type": "number", "docType": "Double", "desc": "开票金额，剔除废票，不含税"},
+              "zcjeSumRank": {"type": "integer", "docType": "Integer", "desc": "排名，按金额排名"},
+              "zcjeSumRate": {"type": "number", "docType": "Double", "desc": "开票金额占比"},
+              "wsjeSum": {"type": "number", "docType": "Double", "desc": "开票金额（不含税）"}
+            }
+          }
+        },
+        "xyKphzxxList": {
+          "type": "array",
+          "docType": "array",
+          "desc": "下游开票汇总信息，见表5。发票维度",
+          "items": {
+            "type": "object",
+            "fields": {
+              "djxh": {"type": "string", "docType": "String", "desc": "纳税人登记序号，等于纳税人识别号"},
+              "kpqj": {"type": "string", "docType": "String", "desc": "开票期间 yyyy-MM-dd，月底"},
+              "kpyf": {"type": "string", "docType": "String", "desc": "开票月份 yyyyMM"},
+              "gfCount": {"type": "integer", "docType": "Integer", "desc": "购方数量"},
+              "gfDjxh": {"type": "string", "docType": "String", "desc": "购方登记序号，等于购方纳税人识别号"},
+              "gfhyId": {"type": "string", "docType": "String", "desc": "购方行业代码，对应国标行业代码"},
+              "gfmc": {"type": "string", "docType": "String", "desc": "购方名称"},
+              "zcjeCnt": {"type": "integer", "docType": "Integer", "desc": "开票数量"},
+              "zcjeCntRate": {"type": "number", "docType": "Double", "desc": "开票数量占比"},
+              "zcjeSum": {"type": "number", "docType": "Double", "desc": "开票金额，剔除废票，不含税"},
+              "zcjeSumRank": {"type": "integer", "docType": "Integer", "desc": "排名，按金额排名"},
+              "zcjeSumRate": {"type": "number", "docType": "Double", "desc": "开票金额占比"},
+              "wsjeSum": {"type": "number", "docType": "Double", "desc": "开票金额（不含税）"}
+            }
+          }
+        },
+        "khxsdqxxList": {
+          "type": "array",
+          "docType": "array",
+          "desc": "开票分销售区域，仅部分地区返回，见表6。发票维度",
+          "items": {
+            "type": "object",
+            "fields": {
+              "djxh": {"type": "string", "docType": "String", "desc": "纳税人登记序号，等于纳税人识别号"},
+              "kpqj": {"type": "string", "docType": "String", "desc": "开票期间 yyyy-MM-dd，月底"},
+              "kpyf": {"type": "string", "docType": "String", "desc": "开票月份 yyyyMM"},
+              "gfdsswjgId": {"type": "string", "docType": "String", "desc": "购方行政区划代码（地市），对应国标行政区划代码。取不到时为 000000"},
+              "gfsCount": {"type": "integer", "docType": "Integer", "desc": "购方行政区划代码（地市）数量"},
+              "zcjeCnt": {"type": "integer", "docType": "Integer", "desc": "交易次数"},
+              "zcjeCntRate": {"type": "number", "docType": "Double", "desc": "交易次数占比"},
+              "zcjeSum": {"type": "number", "docType": "Double", "desc": "交易金额，剔除废票，不含税"},
+              "zcjeSumRank": {"type": "number", "docType": "Double", "desc": "排名"},
+              "zcjeSumRate": {"type": "number", "docType": "Double", "desc": "交易金额占比"},
+              "wsjeSum": {"type": "number", "docType": "Double", "desc": "开票金额（不含税）"}
+            }
+          }
+        },
+        "sbxxList": {
+          "type": "array",
+          "docType": "array",
+          "desc": "申报信息，见表7。税务维度；type=2 时通常不返回或为空",
+          "items": {
+            "type": "object",
+            "fields": {
+              "djxh": {"type": "string", "docType": "String", "desc": "纳税人登记序号，等于纳税人识别号"},
+              "zsxmmc": {"type": "string", "docType": "String", "desc": "税（费）种类，中文"},
+              "sbrq": {"type": "string", "docType": "String", "desc": "申报日期 yyyy-MM-dd"},
+              "skssqq": {"type": "string", "docType": "String", "desc": "所属日期起 yyyy-MM-dd"},
+              "skssqz": {"type": "string", "docType": "String", "desc": "所属日期止 yyyy-MM-dd"},
+              "sbqx": {"type": "string", "docType": "String", "desc": "申报期限 yyyy-MM-dd"},
+              "ysx": {"type": "number", "docType": "Double", "desc": "应税项。增值税为全部销售收入，企税为营业收入"},
+              "jsyj": {"type": "number", "docType": "Double", "desc": "计税依据。增值税扣除免征免税等，企税扣除成本等"},
+              "jmse": {"type": "number", "docType": "Double", "desc": "减免税额"},
+              "ynse": {"type": "number", "docType": "Double", "desc": "应纳税额"},
+              "yjse": {"type": "number", "docType": "Double", "desc": "预缴税额"},
+              "ybtse": {"type": "number", "docType": "Double", "desc": "应补退税额"}
+            }
+          }
+        },
+        "zsxxList": {
+          "type": "array",
+          "docType": "array",
+          "desc": "征收信息，见表8。税务维度；type=2 时通常不返回或为空",
+          "items": {
+            "type": "object",
+            "fields": {
+              "djxh": {"type": "string", "docType": "String", "desc": "纳税人登记序号，等于纳税人识别号"},
+              "zsxmmc": {"type": "string", "docType": "String", "desc": "征收项目，中文"},
+              "skssqq": {"type": "string", "docType": "String", "desc": "所属日期起 yyyy-MM-dd"},
+              "skssqz": {"type": "string", "docType": "String", "desc": "所属日期止 yyyy-MM-dd"},
+              "jkqx": {"type": "string", "docType": "String", "desc": "缴款期限 yyyy-MM-dd"},
+              "skzlmc": {"type": "string", "docType": "String", "desc": "税款种类，中文"},
+              "sl1": {"type": "number", "docType": "Double", "desc": "税率，小数"},
+              "skzt": {"type": "string", "docType": "String", "desc": "税款状态，中文"},
+              "jsyj": {"type": "number", "docType": "Double", "desc": "计税金额"},
+              "ybtse": {"type": "number", "docType": "Double", "desc": "实缴金额"},
+              "yzfsrq": {"type": "string", "docType": "String", "desc": "缴款发生日期 yyyy-MM-dd"},
+              "rkrq": {"type": ["string", "null"], "docType": "String", "desc": "入库日期 yyyy-MM-dd。没有入库时为 null"}
+            }
+          }
+        },
+        "cwbbZbList": {
+          "type": "array",
+          "docType": "array",
+          "desc": "财务指标信息，见表9。税务维度；type=2 时通常不返回或为空",
+          "items": {
+            "type": "object",
+            "fields": {
+              "bbsqq": {"type": "string", "docType": "String", "desc": "所属期起"},
+              "bbsqz": {"type": "string", "docType": "String", "desc": "所属期至"},
+              "yysr": {"type": "number", "docType": "double", "desc": "营业收入"},
+              "yycb": {"type": "number", "docType": "double", "desc": "营业成本"},
+              "lrze": {"type": "number", "docType": "double", "desc": "利润总额"},
+              "jlr": {"type": "number", "docType": "double", "desc": "净利润"},
+              "cwfy": {"type": "number", "docType": "double", "desc": "财务费用"},
+              "glfy": {"type": "number", "docType": "double", "desc": "管理费用"},
+              "xsfy": {"type": "number", "docType": "double", "desc": "销售费用"},
+              "lxfy": {"type": "number", "docType": "double", "desc": "利息费用"},
+              "lxsr": {"type": "number", "docType": "double", "desc": "利息收入"},
+              "yffy": {"type": "number", "docType": "double", "desc": "研发费用"},
+              "zcjzss": {"type": "number", "docType": "double", "desc": "资产减值损失"},
+              "hbzj": {"type": "number", "docType": "double", "desc": "货币资金"},
+              "yszk": {"type": "number", "docType": "double", "desc": "应收账款"},
+              "ch": {"type": "number", "docType": "double", "desc": "存货"},
+              "gdzc": {"type": "number", "docType": "double", "desc": "固定资产"},
+              "wxzc": {"type": "number", "docType": "double", "desc": "无形资产"},
+              "dqjk": {"type": "number", "docType": "double", "desc": "短期借款"},
+              "yfzk": {"type": "number", "docType": "double", "desc": "应付账款"},
+              "cqjk": {"type": "number", "docType": "double", "desc": "长期借款"},
+              "yszky": {"type": "number", "docType": "double", "desc": "预收账款"},
+              "ldzchj": {"type": "number", "docType": "double", "desc": "流动资产合计"},
+              "ldfzhj": {"type": "number", "docType": "double", "desc": "流动负债合计"},
+              "fzhjq": {"type": "number", "docType": "double", "desc": "负债合计"},
+              "zchj": {"type": "number", "docType": "double", "desc": "资产合计"},
+              "sszbhgb": {"type": "number", "docType": "double", "desc": "实收资本（或股本）"},
+              "wfplr": {"type": "number", "docType": "double", "desc": "未分配利润"},
+              "ybfxzb": {"type": "number", "docType": "double", "desc": "一般风险准备"},
+              "syzqyhgdqyhj": {"type": "number", "docType": "double", "desc": "所有者权益（或股东权益）合计"},
+              "jyhdcsdxjlljexj": {"type": "number", "docType": "double", "desc": "经营活动产生的现金流量净额小计"},
+              "tzhdcsdxjlljexj": {"type": "number", "docType": "double", "desc": "投资活动产生的现金流量净额小计"},
+              "czhdcsdxjlljexj": {"type": "number", "docType": "double", "desc": "筹资活动产生的现金流量净额小计"},
+              "xssptglwsddxj": {"type": "number", "docType": "double", "desc": "销售商品、提供劳务收到的现金"},
+              "zcfzbZlbslxDm": {"type": "string", "docType": "String", "desc": "资产负债表财务报表种类代码"},
+              "lrbZlbslxDm": {"type": "string", "docType": "String", "desc": "利润表财务报表种类代码"},
+              "xjllbZlbslxDm": {"type": "string", "docType": "String", "desc": "现金流量表财务报表种类代码"},
+              "zyywsr": {"type": "number", "docType": "double", "desc": "主营业务收入（利润）"},
+              "hzss": {"type": "number", "docType": "double", "desc": "坏账损失（利润）"}
+            }
+          }
+        }
+      }
+    }
+  },
+  "invoiceSectionsWhenType2": [
+    "success",
+    "nsrsbh",
+    "djxh",
+    "xzqhDm",
+    "ssqq",
+    "ssqz",
+    "qyxxList",
+    "kphzxxList",
+    "syKphzxxList",
+    "xyKphzxxList",
+    "khxsdqxxList"
+  ],
+  "returnCodes": {
+    "SYS200": "查询成功（文档）",
+    "200": "查询成功（真实服务器常见）",
+    "SYS404": "查无数据",
+    "404": "查无数据（真实服务器常见）",
+    "203": "授权信息校验失败",
+    "A03001": "缺少必填入参",
+    "A20029": "缺少 X-AppId / X-Token",
+    "A20017": "请求 IP 不在白名单",
+    "500": "异常，含渠道调用频繁"
+  }
+}

@@ -15,7 +15,8 @@ import (
 // swfp 契约层 (docs/税票分析接口文档.xlsx)：swfp 路由是首个有「明确下游返回值
 // 文档」的路由——不再把聚合器的原始分段结果透传下游，而是按 xlsx 定义的两段结构
 // （发票数据聚合 / 税务数据聚合）整理输出，且**只输出 xlsx 内定义的字段**（严格
-// 白名单；xlsx 定义但上游缺失的字段输出空串）。
+// 白名单；xlsx 定义但上游缺失的字段输出空串）。唯一例外是源7 税友 sy：它提供的
+// 维度整段原样透传 sy 原始 data，不做字段映射（见 sycontract.go）。
 //
 // 输出结构（result.range 反序列化后）：
 //
@@ -50,7 +51,7 @@ var swfpSourceAlias = map[string]string{
 	"tax2":     "源4", // 税务数据聚合-part2
 	"sales":    "源5", // 销项数据（月度汇总，可选源）
 	"ctax":     "源6", // 税票数据查询C（综合源：一次同时给发票+税务）
-	"sy":       "源7", // 税友 sy（白名单源，包年接口，映射见 sycontract.go）
+	"sy":       "源7", // 税友 sy（白名单源，包年接口，原样透传见 sycontract.go）
 }
 
 // SourceAlias 返回段名的内部脱敏编号；未登记的段名原样返回（兜底不丢数据）。
@@ -217,10 +218,23 @@ func mapSwfpRange(rangeJSON, creditCode string, got model.DimSet) (string, error
 	invoice := newSwfpSegment(append([]string{"nsrjbxx"}, keysOf(swfpInvoiceLists)...))
 	tax := newSwfpSegment(append([]string{"nsrjbxx"}, keysOf(swfpTaxLists)...))
 
+	var syData json.RawMessage
+	var others model.DimSet
 	for label, sec := range sections {
 		alias := SourceAlias(label)
 		if sec.Status != model.CallOK || len(sec.Data) == 0 {
 			continue
+		}
+		switch label {
+		case "sy":
+			syData = sec.Data
+			continue
+		case "invoice1", "invoice2", "sales":
+			others.Invoice = true
+		case "tax1", "tax2":
+			others.Tax = true
+		case "ctax":
+			others = others.Union(ctaxGot(sec.Data))
 		}
 		data, err := decodeNumberMap(sec.Data)
 		if err != nil {
@@ -235,16 +249,28 @@ func mapSwfpRange(rangeJSON, creditCode string, got model.DimSet) (string, error
 			fillSalesSection(invoice, alias, data, creditCode)
 		case "ctax":
 			fillCTaxSection(invoice, tax, alias, data)
-		case "sy":
-			fillSySection(invoice, tax, alias, data, creditCode, got)
 		default:
 			// 未知段：无契约映射依据，不透数据（严格白名单）。
 		}
 	}
 
+	var invoiceOut, taxOut any = flattenSegment(invoice), flattenSegment(tax)
+	if syData != nil {
+		syInv, syTax, err := syRawSegments(syData, syDims(syData, got, others))
+		if err != nil {
+			return "", fmt.Errorf("解析 sy 段明细: %w", err)
+		}
+		if syInv != nil {
+			invoiceOut = syInv
+		}
+		if syTax != nil {
+			taxOut = syTax
+		}
+	}
+
 	out := map[string]any{
-		"发票数据聚合": flattenSegment(invoice),
-		"税务数据聚合": flattenSegment(tax),
+		"发票数据聚合": invoiceOut,
+		"税务数据聚合": taxOut,
 		"dataScope": map[string]bool{
 			"发票": got.Invoice,
 			"税务": got.Tax,

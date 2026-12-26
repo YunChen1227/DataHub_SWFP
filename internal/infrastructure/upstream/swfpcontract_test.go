@@ -393,8 +393,8 @@ func buildSyContract(t *testing.T, syPort fakePort, allow model.DimSet) *SwfpCon
 	return NewSwfpContract(s)
 }
 
-// TestSwfpContractSy 源7 按包年文档逐字段映射：口径一致的改名/转码，口径不一致的
-// 留空，财务指标宽表拆成项目行。
+// TestSwfpContractSy 源7 两维皆由 sy 提供：两段都是 sy 原始 data，字段名与 JSON
+// 类型原样；发票段不带税务业务段，税务段不带发票业务段，公共字段两段都有。
 func TestSwfpContractSy(t *testing.T) {
 	syPort := fakePort{res: &model.UpstreamResult{
 		Code: "001", Msg: "成功", Range: syData(), Got: model.AllDims(),
@@ -407,102 +407,48 @@ func TestSwfpContractSy(t *testing.T) {
 	if !out.DataScope["发票"] || !out.DataScope["税务"] {
 		t.Fatalf("dataScope 不符: %v", out.DataScope)
 	}
-	for _, leaked := range []string{"yxhpje", "wsje", "jyhdcsdxjlljexj", "kprqMinMonth", "ZL1001002"} {
-		if strings.Contains(res.Range, leaked) {
-			t.Fatalf("包年独有内容 %q 泄漏: %s", leaked, res.Range)
+
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(syData()), &raw); err != nil {
+		t.Fatalf("syData: %v", err)
+	}
+	for name, seg := range map[string]map[string]json.RawMessage{"发票": out.Invoice, "税务": out.Tax} {
+		for _, k := range []string{"success", "nsrsbh", "djxh", "qyxxList"} {
+			assertRawEqual(t, name+"段."+k, seg[k], raw[k])
+		}
+	}
+	for _, k := range syInvoiceSections {
+		if _, ok := raw[k]; ok {
+			assertRawEqual(t, "发票段."+k, out.Invoice[k], raw[k])
+		}
+		if _, leaked := out.Tax[k]; leaked {
+			t.Fatalf("税务段不应带发票业务段 %s", k)
+		}
+	}
+	for _, k := range syTaxSections {
+		assertRawEqual(t, "税务段."+k, out.Tax[k], raw[k])
+		if _, leaked := out.Invoice[k]; leaked {
+			t.Fatalf("发票段不应带税务业务段 %s", k)
 		}
 	}
 
-	for name, raw := range map[string]json.RawMessage{"发票": out.Invoice["nsrjbxx"], "税务": out.Tax["nsrjbxx"]} {
-		jb := decodeObj(t, raw)
-		if jb["nsrsbh"] != testCreditCode || jb["nsrmc"] != "某某公司" || jb["hybmdl"] != "51" ||
-			jb["hymcdl"] != "批发业" || jb["yqjydz"] != "重庆市某区" || jb["sjjyys"] != "72" ||
-			jb["djzclxDm"] != "173" {
-			t.Fatalf("%s段 nsrjbxx 映射不符: %v", name, jb)
-		}
-		if jb["nsrzt"] != "03" || jb["zzsnsrlx"] != "2000010001" {
-			t.Fatalf("%s段 nsrjbxx 码值转换不符: %v", name, jb)
-		}
-		if jb["qydyckpsj"] != "" {
-			t.Fatalf("minKprq 口径不一致，qydyckpsj 应留空: %v", jb)
-		}
-		if len(jb) != len(swfpNsrjbxxFields) {
-			t.Fatalf("nsrjbxx 字段数=%d, want %d", len(jb), len(swfpNsrjbxxFields))
-		}
+	// 类型不转字符串：kpje 仍是数字，rkrq 仍是 null。
+	var kphz []map[string]any
+	if err := json.Unmarshal(out.Invoice["kphzxxList"], &kphz); err != nil || len(kphz) != 1 {
+		t.Fatalf("kphzxxList: %v %s", err, out.Invoice["kphzxxList"])
 	}
-
-	kphz := decodeRows(t, out.Invoice["kphzxxList"])
-	if len(kphz) != 1 {
-		t.Fatalf("kphzxxList 应 1 条, got %v", kphz)
+	if _, ok := kphz[0]["kpje"].(float64); !ok {
+		t.Fatalf("kpje 应保持数字类型, got %T", kphz[0]["kpje"])
 	}
-	k := kphz[0]
-	if k["ssyf"] != "2026-05" || k["kpqj"] != "2026-05-31" || k["nsrsbh"] != testCreditCode ||
-		k["dykptslp"] != "10" || k["dykptsqb"] != "12" || k["hpsl"] != "1" || k["fpsl"] != "0" ||
-		k["zjybkpsj"] != "2026-05-28" {
-		t.Fatalf("kphzxxList 映射不符: %v", k)
+	if !strings.Contains(string(out.Tax["zsxxList"]), `"rkrq":null`) {
+		t.Fatalf("rkrq 应保持 null: %s", out.Tax["zsxxList"])
 	}
-	for _, f := range []string{"kpje", "ljkpcs", "hpje", "fpje", "dzzgkpjejlp", "dzzgkpjehhfp", "dqlxwjyjlts", "ljse"} {
-		if k[f] != "" {
-			t.Fatalf("kphzxxList.%s 口径不一致应留空, got %q", f, k[f])
-		}
-	}
-
-	syhz := decodeRows(t, out.Invoice["syhzxxList"])
-	if len(syhz) != 1 || syhz[0]["xfnsrsbh"] != "91500000AAAA" || syhz[0]["xfmc"] != "某销方" ||
-		syhz[0]["xfsl"] != "3" || syhz[0]["syqyhydm"] != "52" || syhz[0]["ljkpcs"] != "4" ||
-		syhz[0]["kpcszb"] != "0.5" || syhz[0]["kpjezb"] != "0.8" || syhz[0]["kpjepmbhs"] != "1" ||
-		syhz[0]["ljkpjebhs"] != "" || syhz[0]["ssyf"] != "2026-05" {
-		t.Fatalf("syhzxxList 映射不符: %v", syhz)
-	}
-	xyhz := decodeRows(t, out.Invoice["xyhzxxList"])
-	if len(xyhz) != 1 || xyhz[0]["gfnsrsbh"] != "91500000BBBB" || xyhz[0]["gfnsrmc"] != "某购方" ||
-		xyhz[0]["gfsl"] != "2" || xyhz[0]["xyqyhydm"] != "53" || xyhz[0]["kpjepmbhs"] != "2" {
-		t.Fatalf("xyhzxxList 映射不符: %v", xyhz)
-	}
-	dq := decodeRows(t, out.Invoice["khxsdqList"])
-	if len(dq) != 1 || dq[0]["gfdjsxzqydm"] != "500100" || dq[0]["gfdjssl"] != "2" || dq[0]["jycs"] != "5" ||
-		dq[0]["jycszb"] != "0.6" || dq[0]["jyjezb"] != "0.9" || dq[0]["jyjepm"] != "1" || dq[0]["kpjebhs"] != "" {
-		t.Fatalf("khxsdqList 映射不符: %v", dq)
-	}
-	if sp := decodeRows(t, out.Invoice["spxxList"]); len(sp) != 0 {
-		t.Fatalf("包年无商品信息，spxxList 应为空: %v", sp)
-	}
-
-	sbsj := decodeRows(t, out.Tax["sbsjList"])
-	if len(sbsj) != 1 || sbsj[0]["sfzl"] != "增值税" || sbsj[0]["sssjq"] != "2026-01-01" ||
-		sbsj[0]["sssjz"] != "2026-03-31" || sbsj[0]["ynse"] != "1300" || sbsj[0]["ybtse"] != "1300" ||
-		sbsj[0]["sbqx"] != "2026-04-15" || sbsj[0]["qbxssr"] != "" || sbsj[0]["ysxssr"] != "" {
-		t.Fatalf("sbsjList 映射不符: %v", sbsj)
-	}
-	zsb := decodeRows(t, out.Tax["zsbxxList"])
-	if len(zsb) != 1 || zsb[0]["zsxm"] != "增值税" || zsb[0]["skzl"] != "正常税款" || zsb[0]["sl"] != "0.13" ||
-		zsb[0]["jkzt"] != "已入库" || zsb[0]["jsje"] != "9000" || zsb[0]["sjje"] != "1300" ||
-		zsb[0]["jkjzrq"] != "2026-04-15" || zsb[0]["jkfsrq"] != "2026-04-10" || zsb[0]["rkrq"] != "" {
-		t.Fatalf("zsbxxList 映射不符: %v", zsb)
-	}
-
-	lrb := decodeRows(t, out.Tax["lrbxxList"])
-	if len(lrb) != 2 {
-		t.Fatalf("利润类指标应拆成 2 行（null 指标不出行）, got %v", lrb)
-	}
-	if lrb[0]["xmmc"] != "营业收入" || lrb[0]["bnljje"] != "10000" || lrb[0]["sssjq"] != "2026-01-01" ||
-		lrb[0]["sssjz"] != "2026-03-31" || lrb[0]["nsrsbh"] != testCreditCode || lrb[1]["xmmc"] != "净利润" {
-		t.Fatalf("lrbxxList 拆行不符: %v", lrb)
-	}
-	zcfzb := decodeRows(t, out.Tax["zcfzbxxList"])
-	if len(zcfzb) != 2 {
-		t.Fatalf("资产负债类指标应拆成 2 行, got %v", zcfzb)
-	}
-	if zcfzb[0]["zcxmmc"] != "货币资金" || zcfzb[0]["qmyezc"] != "5000" || zcfzb[0]["cwbblxdm"] != "ZL1001001" ||
-		zcfzb[0]["fzhsyzqyxmmc"] != "" {
-		t.Fatalf("资产侧拆行不符: %v", zcfzb[0])
-	}
-	if zcfzb[1]["fzhsyzqyxmmc"] != "短期借款" || zcfzb[1]["qmyeqy"] != "2000" || zcfzb[1]["zcxmmc"] != "" {
-		t.Fatalf("负债权益侧拆行不符: %v", zcfzb[1])
+	if _, ok := out.Invoice["spxxList"]; ok {
+		t.Fatalf("sy 发票段不应补出契约字段 spxxList: %v", out.Invoice)
 	}
 }
 
-// TestSwfpContractSyTaxOnly 白名单只允许税务：sy 只带回税务段，基本信息不落进发票段。
+// TestSwfpContractSyTaxOnly 白名单只允许税务：税务段是 sy 原始 data，发票段为空契约结构。
 func TestSwfpContractSyTaxOnly(t *testing.T) {
 	taxOnly := `{"success":true,"nsrsbh":"` + testCreditCode + `",
 	"qyxxList":[{"nsrsbh":"` + testCreditCode + `","nsrmc":"某某公司"}],
@@ -518,11 +464,69 @@ func TestSwfpContractSyTaxOnly(t *testing.T) {
 	if out.DataScope["发票"] || !out.DataScope["税务"] {
 		t.Fatalf("仅查得税务时 dataScope 不符: %v", out.DataScope)
 	}
-	if jb := decodeObj(t, out.Invoice["nsrjbxx"]); jb["nsrmc"] != "" {
-		t.Fatalf("sy 未贡献发票段时，其基本信息不应落进发票段: %v", jb)
+	if _, ok := out.Invoice["qyxxList"]; ok {
+		t.Fatalf("sy 未提供发票维度，发票段不应是 sy 原始 data: %v", out.Invoice)
 	}
-	if jb := decodeObj(t, out.Tax["nsrjbxx"]); jb["nsrmc"] != "某某公司" {
-		t.Fatalf("税务段 nsrjbxx 应来自 sy: %v", jb)
+	if jb := decodeObj(t, out.Invoice["nsrjbxx"]); jb["nsrmc"] != "" {
+		t.Fatalf("发票段应为空契约结构: %v", jb)
+	}
+	if !strings.Contains(string(out.Tax["sbxxList"]), `"ynse":1300`) {
+		t.Fatalf("税务段应原样透传 sbxxList: %s", out.Tax["sbxxList"])
+	}
+	if _, ok := out.Tax["sbsjList"]; ok {
+		t.Fatalf("税务段不应再映射成契约字段 sbsjList: %v", out.Tax)
+	}
+}
+
+// TestSwfpContractSyMixed sy 只允许税务、发票回落证通：税务段原样透传 sy，发票段
+// 仍按 xlsx 契约输出。
+func TestSwfpContractSyMixed(t *testing.T) {
+	taxOnly := `{"success":true,"nsrsbh":"` + testCreditCode + `",
+	"qyxxList":[{"nsrsbh":"` + testCreditCode + `","nsrmc":"税友公司"}],
+	"sbxxList":[{"djxh":"` + testCreditCode + `","zsxmmc":"增值税","ynse":1300}]}`
+	syPort := fakePort{res: &model.UpstreamResult{
+		Code: "001", Msg: "成功", Range: taxOnly, Got: model.DimSet{Tax: true},
+	}}
+	p := defaultContractPorts()
+	s, err := NewSourcer([]Source{
+		{Name: "sy", Provider: ProviderSy, Provides: model.AllDims(), Priority: 0,
+			Allow: func(string, time.Time) model.DimSet { return model.DimSet{Tax: true} },
+			Calls: []Call{{Label: "sy", Dims: model.AllDims(), Port: syPort}}},
+		{Name: "ent_invoice", Provider: "entcredit", Provides: model.DimSet{Invoice: true}, Priority: 1,
+			Calls: []Call{{Label: "invoice2", Dims: model.DimSet{Invoice: true}, Port: p.invoicePort}}},
+	}, 0)
+	if err != nil {
+		t.Fatalf("NewSourcer: %v", err)
+	}
+	res, out := queryContract(t, NewSwfpContract(s), model.ScopeAll)
+	assertNoSourceLeak(t, res.Range)
+	if !out.DataScope["发票"] || !out.DataScope["税务"] {
+		t.Fatalf("dataScope 应两维皆得: %v", out.DataScope)
+	}
+	if !strings.Contains(string(out.Tax["qyxxList"]), "税友公司") || out.Tax["sbsjList"] != nil {
+		t.Fatalf("税务段应是 sy 原始 data: %v", out.Tax)
+	}
+	if jb := decodeObj(t, out.Invoice["nsrjbxx"]); jb["nsrmc"] != "某某公司" {
+		t.Fatalf("发票段应来自证通契约映射: %v", jb)
+	}
+	if rows := decodeRows(t, out.Invoice["kphzxxList"]); len(rows) == 0 || rows[0]["kpje"] != "100.00" {
+		t.Fatalf("发票段 kphzxxList 应按契约输出: %v", rows)
+	}
+}
+
+func assertRawEqual(t *testing.T, name string, got, want json.RawMessage) {
+	t.Helper()
+	var g, w any
+	if err := json.Unmarshal(got, &g); err != nil {
+		t.Fatalf("%s 缺失或非法: %v (%s)", name, err, got)
+	}
+	if err := json.Unmarshal(want, &w); err != nil {
+		t.Fatalf("%s 期望值非法: %v", name, err)
+	}
+	gb, _ := json.Marshal(g)
+	wb, _ := json.Marshal(w)
+	if string(gb) != string(wb) {
+		t.Fatalf("%s 应原样透传\n got: %s\nwant: %s", name, gb, wb)
 	}
 }
 
